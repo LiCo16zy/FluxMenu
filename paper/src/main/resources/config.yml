@@ -1,0 +1,14 @@
+# 开发期：进服自动打开测试面板
+auto-open-on-join: true
+# 屏幕放在眼前多远（方块）
+screen-distance: 3.6
+# 超出这个距离或屏幕在身后就销毁
+max-distance: 24
+# 可选：生成 Marker 作为锚点（以后做编辑器移动 UI 用）
+use-marker-anchor: false
+# 图片目录：相对插件目录或绝对路径
+images-dir: "images"
+# 每张图最大边（超过则等比缩小）
+max-image-size: 512
+# 单次最多打包多少张图（私有码位有限）
+max-images: 12

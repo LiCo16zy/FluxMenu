@@ -1,8 +1,8 @@
 name: FluxMenu
 version: '${version}'
-main: io.fluxmenu.FluxMenuPlugin
+main: io.fluxmenu.paper.FluxMenuPlugin
 api-version: '1.21'
-description: Server-side IMGUI menus built on FluxUI
+description: Server-side IMGUI UI library (TextDisplay + glyph images)
 authors: [ FluxMenu ]
 commands:
   fluxmenu:

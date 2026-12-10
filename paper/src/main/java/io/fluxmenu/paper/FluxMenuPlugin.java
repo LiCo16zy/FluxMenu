@@ -1,0 +1,181 @@
+package io.fluxmenu.paper;
+
+import io.fluxmenu.core.Basis;
+import io.fluxmenu.core.Billboard;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
+import org.joml.Vector3d;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+public final class FluxMenuPlugin extends JavaPlugin implements Listener {
+
+    private final Map<UUID, Session> sessions = new HashMap<>();
+    private final ImageRegistry images = new ImageRegistry();
+    private volatile PackBuilder.Result pack;
+    private volatile double maxDistance = 24;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        maxDistance = getConfig().getDouble("max-distance", 24);
+        rebuildPack();
+        Bukkit.getPluginManager().registerEvents(this, this);
+        Bukkit.getScheduler().runTaskTimer(this, this::tickAll, 1L, 1L);
+        getLogger().info("FluxMenu v0.2 已启用");
+    }
+
+    @Override
+    public void onDisable() {
+        new ArrayList<>(sessions.keySet()).forEach(id -> closeById(id));
+    }
+
+    // ------------------------------------------------------------------ 资源包
+
+    public void rebuildPack() {
+        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+            try {
+                Path dir = Path.of(getConfig().getString("images-dir", "images"));
+                if (!dir.isAbsolute()) dir = getDataFolder().toPath().resolve(dir);
+                PackBuilder builder = new PackBuilder(dir,
+                        getDataFolder().toPath().resolve("pack"),
+                        getConfig().getInt("max-image-size", 512),
+                        getConfig().getInt("max-images", 12));
+                PackBuilder.Result result = builder.build(images);
+                pack = result;
+                getLogger().info("资源包: " + result.zip() + " | 图片=" + result.images().size()
+                        + " | sha1=" + result.sha1());
+                if (!result.skipped().isEmpty()) {
+                    getLogger().warning("跳过: " + String.join(", ", result.skipped()));
+                }
+            } catch (Exception e) {
+                getLogger().severe("资源包生成失败: " + e);
+                e.printStackTrace();
+            }
+        });
+    }
+
+    public ImageRegistry images() { return images; }
+
+    public PackBuilder.Result pack() { return pack; }
+
+    // ------------------------------------------------------------------ 会话
+
+    public void open(Player player) {
+        close(player);
+        Location eye = player.getEyeLocation();
+        Vector dir = eye.getDirection().clone();
+        dir.setY(0);
+        if (dir.lengthSquared() < 1e-6) dir = new Vector(0, 0, 1);
+        dir.normalize();
+
+        double distance = getConfig().getDouble("screen-distance", 3.6);
+        Basis basis = Basis.facing(
+                new Vector3d(eye.getX(), eye.getY(), eye.getZ()),
+                new Vector3d(dir.getX(), dir.getY(), dir.getZ()),
+                distance);
+
+        Vector3d origin = basis.origin();
+        Location anchor = new Location(eye.getWorld(), origin.x, origin.y, origin.z);
+        Session session = new Session(this, player, basis, anchor);
+        if (getConfig().getBoolean("use-marker-anchor", false)) session.attachMarker();
+        sessions.put(player.getUniqueId(), session);
+    }
+
+    public void close(Player player) {
+        Session s = sessions.remove(player.getUniqueId());
+        if (s != null) s.close();
+    }
+
+    private void closeById(UUID id) {
+        Session s = sessions.remove(id);
+        if (s != null) s.close();
+    }
+
+    private void tickAll() {
+        for (UUID id : new ArrayList<>(sessions.keySet())) {
+            Session s = sessions.get(id);
+            if (s == null) continue;
+            Player p = s.player();
+            if (!p.isOnline()) { closeById(id); continue; }
+            try {
+                if (!s.tick(maxDistance)) closeById(id);
+            } catch (Throwable t) {
+                getLogger().warning("渲染失败，关闭 " + p.getName() + ": " + t);
+                t.printStackTrace();
+                closeById(id);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 事件
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onInteract(PlayerInteractEvent event) {
+        Session s = sessions.get(event.getPlayer().getUniqueId());
+        if (s == null) return;
+        Action action = event.getAction();
+        if (action == Action.PHYSICAL) return;
+        if (action.isLeftClick() || action.isRightClick()) {
+            s.click();
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        if (getConfig().getBoolean("auto-open-on-join", true)) {
+            Bukkit.getScheduler().runTaskLater(this, () -> open(event.getPlayer()), 10L);
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) { close(event.getPlayer()); }
+
+    // ------------------------------------------------------------------ 命令
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("该命令只能由玩家执行");
+            return true;
+        }
+        String sub = args.length == 0 ? "open" : args[0].toLowerCase();
+        switch (sub) {
+            case "open", "reopen" -> { open(player); player.sendMessage("§a[FluxMenu] 已打开"); }
+            case "close" -> { close(player); player.sendMessage("§7[FluxMenu] 已关闭"); }
+            case "pack" -> {
+                PackBuilder.Result p = pack;
+                if (p == null) player.sendMessage("§c资源包还没生成完");
+                else player.sendMessage("§7[FluxMenu] " + p.zip() + " 图片=" + p.images().size() + " sha1=" + p.sha1());
+            }
+            case "reload-images" -> { rebuildPack(); player.sendMessage("§e[FluxMenu] 正在重新生成资源包…"); }
+            case "stats" -> {
+                int tagged = player.getWorld().getEntitiesByClass(TextDisplay.class).stream()
+                        .filter(e -> e.getScoreboardTags().contains("fluxmenu"))
+                        .mapToInt(e -> 1).sum();
+                player.sendMessage("§7[FluxMenu] 会话=" + sessions.size() + " 本世界实体=" + tagged
+                        + " 图片=" + images.size());
+            }
+            default -> player.sendMessage("§e用法: /fluxmenu [open|close|pack|reload-images|stats]");
+        }
+        return true;
+    }
+}
