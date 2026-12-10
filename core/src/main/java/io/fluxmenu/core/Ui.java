@@ -122,6 +122,31 @@ public final class Ui {
         frame.add(new Command.Text(id, text.toString(), refs.get(0).font(), m, s, 255, Align.CENTER, false, z()));
     }
 
+    /** 以中心点绘制、可自由拉伸的图（九宫格用）。 */
+    public void imageRect(String id, ImageRef ref, float cx, float cy, float w, float h) {
+        float sx = w / (ref.glyphAdvance() * ImageRef.PIXEL);
+        float sy = h / (ImageRef.GLYPH_HEIGHT * ImageRef.PIXEL);
+        Matrix4d m = new Matrix4d(top().matrix).translate(cx, cy, z()).scale(sx, sy, 1f);
+        frame.add(new Command.Text(id, ref.glyph(), ref.font(), m, 1f, 255, Align.CENTER, false, z()));
+    }
+
+    /** 九宫格：x 为左边缘，y 为顶边，向下延伸 h。border 为四角在世界单位里的边长。 */
+    public void nineSlice(String id, NineSliceRef ns, float x, float y, float w, float h, float border) {
+        float b = Math.min(border, Math.min(w, h) / 2f);
+        float midW = Math.max(0.001f, w - 2 * b);
+        float midH = Math.max(0.001f, h - 2 * b);
+        float[] cw = {b, midW, b};
+        float[] ch = {b, midH, b};
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                float left = x + (col == 0 ? 0 : col == 1 ? b : w - b);
+                float top = y - (row == 0 ? 0 : row == 1 ? b : h - b);
+                imageRect(id + "." + row + col, ns.tile(col, row),
+                        left + cw[col] / 2f, top - ch[row] / 2f, cw[col], ch[row]);
+            }
+        }
+    }
+
     public void rectAbs(String id, float x, float y, float w, float h, Color color) {
         Matrix4d m = new Matrix4d(top().matrix).translate(x, y - h, z()).scale(w, h, 1f);
         frame.add(new Command.Rect(id, m, color, z()));

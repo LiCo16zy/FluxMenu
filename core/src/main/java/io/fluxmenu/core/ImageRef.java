@@ -7,6 +7,8 @@ package io.fluxmenu.core;
 public record ImageRef(String key, String font, char codepoint, int pxWidth, int pxHeight, float glyphAdvance) {
 
     public static final float PIXEL = 0.025f;
+    /** 字形在字体里的高度（provider height）。 */
+    public static final float GLYPH_HEIGHT = 8f;
 
     public float scaleForWidth(float width) {
         return width / (glyphAdvance * PIXEL);

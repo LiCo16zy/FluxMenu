@@ -65,6 +65,12 @@ public final class DemoScene implements Scene {
             ui.imageAbs("gif.0", anim.frameAt(tick), 1.19f, -0.30f, 1.2f);
         }
 
+        var slices = plugin.images().nineSlices();
+        if (!slices.isEmpty()) {
+            ui.nineSlice("ns", slices.get(0), 1.25f, -0.95f, 1.45f, 0.55f, 0.16f);
+            ui.textAbs("ns.tip", "§89 个实体画九宫格", 1.97f, -1.12f, 0.32f);
+        }
+
         List<ImageRef> row = images.subList(1, Math.min(images.size(), 7));
         if (!row.isEmpty()) {
             float rowW = 0.52f * row.size();

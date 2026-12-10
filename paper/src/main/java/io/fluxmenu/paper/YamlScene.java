@@ -44,6 +44,17 @@ public final class YamlScene implements Scene {
                     }
                     ui.imageAbs(w.id(), ref, wx, wy, w.w() > 0 ? w.w() : 1.0f);
                 }
+                case "nineSlice" -> {
+                    if (!imagesEnabled) break;
+                    var ns = plugin.images().getNineSlice(w.source());
+                    if (ns == null) {
+                        ui.textAbs(w.id() + ".missing", "§c缺九宫格: " + w.source(), wx, wy, 0.4f);
+                        break;
+                    }
+                    float nw = w.w() > 0 ? w.w() : 1.4f;
+                    float nh = w.h() > 0 ? w.h() : 0.6f;
+                    ui.nineSlice(w.id(), ns, wx, wy, nw, nh, w.scale());
+                }
                 case "imageRow" -> {
                     if (!imagesEnabled) break;
                     List<ImageRef> refs = new ArrayList<>();
