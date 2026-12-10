@@ -38,7 +38,9 @@ public final class DisplayPool implements Pool {
     private final Plugin plugin;
     private final Location anchor;
     private final UUID owner;
-    private final Matrix4d rotation;
+    private final Matrix4d rotation = new Matrix4d();
+    private final org.joml.Vector3d delta = new org.joml.Vector3d();
+    private final org.joml.Vector3d anchorPos;
     private final Map<String, List<TextDisplay>> cache = new HashMap<>();
     private final Set<String> active = new HashSet<>();
 
@@ -46,9 +48,23 @@ public final class DisplayPool implements Pool {
         this.plugin = plugin;
         this.anchor = anchor.clone();
         this.owner = owner;
-        Matrix4d r = basis.baseMatrix();
-        r.m03(0).m13(0).m23(0);
-        this.rotation = r;
+        this.anchorPos = new org.joml.Vector3d(anchor.getX(), anchor.getY(), anchor.getZ());
+        setBasis(basis);
+    }
+
+    /** 跟随模式每 tick 更新：旋转取新基，位移取"新原点 - 实体锚点"。 */
+    public void setBasis(Basis basis) {
+        this.rotation.set(basis.baseMatrix());
+        this.rotation.m03(0).m13(0).m23(0);
+        this.delta.set(basis.origin()).sub(anchorPos);
+    }
+
+    public int entityCount() {
+        return cache.values().stream().mapToInt(List::size).sum();
+    }
+
+    private Matrix4d world(Matrix4d local) {
+        return new Matrix4d().translate(delta).mul(rotation).mul(local);
     }
 
     @Override
@@ -90,7 +106,7 @@ public final class DisplayPool implements Pool {
         d.setShadowed(c.shadow());
         d.setDefaultBackground(false);
         d.setBackgroundColor(org.bukkit.Color.fromARGB(0, 0, 0, 0));
-        apply(d, new Matrix4d(rotation).mul(c.matrix()), Display.Billboard.FIXED);
+        apply(d, world(c.matrix()), Display.Billboard.FIXED);
     }
 
     private void drawRect(Command.Rect c) {
@@ -100,7 +116,7 @@ public final class DisplayPool implements Pool {
         d.setAlignment(TextDisplay.TextAlignment.CENTER);
         Color col = c.color();
         d.setBackgroundColor(org.bukkit.Color.fromARGB(col.a(), col.r(), col.g(), col.b()));
-        apply(d, new Matrix4d(rotation).mul(c.matrix()).mul(UNIT_RECT), Display.Billboard.FIXED);
+        apply(d, world(new Matrix4d(c.matrix()).mul(UNIT_RECT)), Display.Billboard.FIXED);
     }
 
     private void apply(TextDisplay d, Matrix4d m, Display.Billboard billboard) {

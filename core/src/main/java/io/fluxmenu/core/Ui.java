@@ -39,7 +39,7 @@ public final class Ui {
 
     private record Bounds(float x, float y, float w, float h) {}
 
-    private final Basis basis;
+
     private final DrawList frame = new DrawList();
     private final Deque<Scope> scopes = new ArrayDeque<>();
     private final Set<String> hovered = new HashSet<>();
@@ -53,7 +53,7 @@ public final class Ui {
     private boolean sameLine, firstOnLine;
     private float winW = 3.4f, winH = 2.2f;
 
-    public Ui(Basis basis) { this.basis = basis; }
+    public Ui() {}
 
     public void begin() {
         frame.clear();
@@ -105,6 +105,23 @@ public final class Ui {
         frame.add(new Command.Text(id, ref.glyph(), ref.font(), m, s, 255, Align.CENTER, false, z()));
     }
 
+    /** 一行多图：所有字形拼进同一个 TextDisplay，1 个实体画 N 张图。 */
+    public void imageRow(String id, java.util.List<ImageRef> refs, float x, float y, float width) {
+        if (refs.isEmpty()) return;
+        StringBuilder text = new StringBuilder();
+        float advance = 0f;
+        float h = refs.get(0).heightForWidth(width / refs.size());
+        for (ImageRef ref : refs) {
+            text.append(ref.glyph());
+            advance += ref.glyphAdvance();
+        }
+        float s = width / (advance * ImageRef.PIXEL);
+        Matrix4d m = new Matrix4d(top().matrix)
+                .translate(x + width / 2f, y - h / 2f, z())
+                .scale(s, s, 1f);
+        frame.add(new Command.Text(id, text.toString(), refs.get(0).font(), m, s, 255, Align.CENTER, false, z()));
+    }
+
     public void rectAbs(String id, float x, float y, float w, float h, Color color) {
         Matrix4d m = new Matrix4d(top().matrix).translate(x, y - h, z()).scale(w, h, 1f);
         frame.add(new Command.Rect(id, m, color, z()));
@@ -149,6 +166,17 @@ public final class Ui {
         textAbs(id + ".txt", label, b.x + b.w / 2f, b.y - b.h / 2f, TEXT_SCALE);
         boolean hover = hover(id, b);
         if (hover) rectAbs(id + ".hot", b.x, b.y, b.w, b.h, Color.argb(45, 255, 255, 255));
+        return hover && consumeClick();
+    }
+
+    /** 绝对坐标按钮：x 为左边缘，y 为顶边（向下为负）。 */
+    public boolean buttonAbs(String id, String label, float x, float y) {
+        float tw = textWidth(label, TEXT_SCALE);
+        float w = tw + 0.20f;
+        rectAbs(id + ".bg", x, y, w, ROW_H, BUTTON_BG);
+        textAbs(id + ".txt", label, x + w / 2f, y - ROW_H / 2f, TEXT_SCALE);
+        boolean hover = hover(id, new Bounds(x, y, w, ROW_H));
+        if (hover) rectAbs(id + ".hot", x, y, w, ROW_H, Color.argb(45, 255, 255, 255));
         return hover && consumeClick();
     }
 

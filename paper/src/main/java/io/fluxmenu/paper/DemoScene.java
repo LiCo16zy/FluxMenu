@@ -8,13 +8,18 @@ import org.bukkit.entity.Player;
 
 import java.util.List;
 
-/** 演示界面：窗口控件 + 大图 + 缩略图行 + GIF（如果有）。 */
-public final class DemoScene {
+/** 演示界面：窗口控件 + 大图 + 缩略图行（imageRow）+ GIF。 */
+public final class DemoScene implements Scene {
 
     private static final Color IMAGE_BG = Color.argb(160, 10, 12, 18);
 
-    public static void render(Ui ui, Player player, FluxMenuPlugin plugin, DemoState state) {
-        ui.beginWindow("FluxMenu v0.3", -2.2f, 1.2f);
+    private final DemoState state = new DemoState();
+
+    public DemoState state() { return state; }
+
+    @Override
+    public void render(Ui ui, Player player, FluxMenuPlugin plugin, boolean imagesEnabled) {
+        ui.beginWindow("FluxMenu v0.5", -2.2f, 1.2f);
         ui.text("hello", "§7玩家 §f" + player.getName() + "  §8| §7字形图片通道");
 
         if (ui.button("btn.act", "§f点我")) {
@@ -34,7 +39,7 @@ public final class DemoScene {
         ui.text("tip", "§8左键点按钮；屏幕在身后自动失效");
         ui.endWindow();
 
-        if (!state.imagesEnabled) {
+        if (!imagesEnabled) {
             ui.textAbs("nopack", "§c资源包未加载：图片已隐藏（接受服务器资源包后恢复）", 0f, 0.2f, 0.55f);
             return;
         }
@@ -60,12 +65,13 @@ public final class DemoScene {
             ui.imageAbs("gif.0", anim.frameAt(tick), 1.19f, -0.30f, 1.2f);
         }
 
-        int thumbs = Math.min(images.size() - 1, 6);
-        for (int i = 0; i < thumbs; i++) {
-            ImageRef ref = images.get(i + 1);
-            float x = -2.2f + i * 0.55f;
-            ui.rectAbs("th.bg." + i, x, -0.72f, 0.5f, 0.36f, IMAGE_BG);
-            ui.imageAbs("th." + i, ref, x + 0.02f, -0.74f, 0.46f);
+        List<ImageRef> row = images.subList(1, Math.min(images.size(), 7));
+        if (!row.isEmpty()) {
+            float rowW = 0.52f * row.size();
+            ui.rectAbs("th.bg", -2.2f, -0.72f, rowW + 0.04f, 0.38f, IMAGE_BG);
+            ui.imageRow("th.row", row, -2.18f, -0.74f, rowW);
+            ui.textAbs("th.tip", "§8上面 " + row.size() + " 张图 = 1 个实体（imageRow）",
+                    -2.2f + rowW / 2f, -0.90f, 0.34f);
         }
     }
 }

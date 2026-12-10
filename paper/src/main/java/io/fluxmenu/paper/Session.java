@@ -15,26 +15,29 @@ public final class Session {
 
     private final FluxMenuPlugin plugin;
     private final Player player;
-    private final Basis basis;
+    private Basis basis;
+    private final boolean follow;
+    private boolean budgetWarned;
     private final Location anchor;
     private final Ui ui;
     private final DisplayPool pool;
-    private final DemoState state = new DemoState();
+    private final Scene scene;
     private Marker marker;
     private Interaction gate;
     private boolean clickPending;
 
-    public Session(FluxMenuPlugin plugin, Player player, Basis basis, Location anchor) {
+    public Session(FluxMenuPlugin plugin, Player player, Basis basis, Location anchor, boolean follow, Scene scene) {
         this.plugin = plugin;
         this.player = player;
         this.basis = basis;
+        this.follow = follow;
+        this.scene = scene;
         this.anchor = anchor.clone();
-        this.ui = new Ui(basis);
+        this.ui = new Ui();
         this.pool = new DisplayPool(plugin, anchor, player.getUniqueId(), basis);
     }
 
     public Player player() { return player; }
-    public DemoState state() { return state; }
 
     public void attachMarker() {
         marker = anchor.getWorld().spawn(anchor, Marker.class);
@@ -64,6 +67,15 @@ public final class Session {
     /** 返回 false 表示应当关闭。 */
     public boolean tick(double maxDistance) {
         Location eye = player.getEyeLocation();
+        if (follow) {
+            Vector3d flat = new Vector3d(player.getLocation().getDirection().getX(), 0,
+                    player.getLocation().getDirection().getZ());
+            if (flat.lengthSquared() < 1e-6) flat.set(0, 0, 1);
+            flat.normalize();
+            basis = Basis.facing(new Vector3d(eye.getX(), eye.getY(), eye.getZ()), flat,
+                    Math.sqrt(eye.distanceSquared(anchor)));
+            pool.setBasis(basis);
+        }
         if (!eye.getWorld().equals(anchor.getWorld())) return false;
         if (eye.distanceSquared(anchor) > maxDistance * maxDistance) return false;
         if (!basis.isInFront(new Vector3d(eye.getX(), eye.getY(), eye.getZ()))) return false;
@@ -74,11 +86,17 @@ public final class Session {
         clickPending = false;
 
         ui.begin();
-        DemoScene.render(ui, player, plugin, state);
+        scene.render(ui, player, plugin, plugin.imagesAllowed(player.getUniqueId()));
         DrawList frame = ui.end();
         pool.beginFrame();
         frame.commands().forEach(pool::draw);
         pool.endFrame();
+        int count = pool.entityCount();
+        if (!budgetWarned && count > plugin.maxEntities()) {
+            budgetWarned = true;
+            plugin.getLogger().warning("界面实体数 " + count + " 超过预算 " + plugin.maxEntities()
+                    + "，建议合图或减少控件（玩家 " + player.getName() + "）");
+        }
         return true;
     }
 

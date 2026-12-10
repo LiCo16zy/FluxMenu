@@ -35,15 +35,18 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
     private final ImageRegistry images = new ImageRegistry();
     private volatile PackBuilder.Result pack;
     private volatile double maxDistance = 24;
+    private volatile int maxEntities = 150;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         maxDistance = getConfig().getDouble("max-distance", 24);
+        maxEntities = getConfig().getInt("max-entities", 150);
         rebuildPack();
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getScheduler().runTaskTimer(this, this::tickAll, 1L, 1L);
-        getLogger().info("FluxMenu v0.3 已启用");
+        saveResource("menus/shop.yml", false);
+        getLogger().info("FluxMenu v0.5 已启用");
     }
 
     @Override
@@ -78,6 +81,8 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
 
     public ImageRegistry images() { return images; }
 
+    public int maxEntities() { return maxEntities; }
+
     public PackBuilder.Result pack() { return pack; }
 
     /** 没见过状态 / 已接受 -> 显示图片；拒绝或失败 -> 隐藏图片。 */
@@ -90,6 +95,10 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
     // ------------------------------------------------------------------ 会话
 
     public void open(Player player) {
+        open(player, new DemoScene());
+    }
+
+    public void open(Player player, Scene scene) {
         close(player);
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection().clone();
@@ -105,8 +114,8 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
 
         Vector3d origin = basis.origin();
         Location anchor = new Location(eye.getWorld(), origin.x, origin.y, origin.z);
-        Session session = new Session(this, player, basis, anchor);
-        session.state().imagesEnabled = imagesAllowed(player.getUniqueId());
+        boolean follow = "player".equalsIgnoreCase(getConfig().getString("follow-mode", "fixed"));
+        Session session = new Session(this, player, basis, anchor, follow, scene);
         if (getConfig().getBoolean("use-marker-anchor", false)) session.attachMarker();
         if (getConfig().getBoolean("interaction-hitbox", false)) session.attachGate(5.6f, 4.6f);
         sessions.put(player.getUniqueId(), session);
@@ -173,8 +182,7 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onPackStatus(PlayerResourcePackStatusEvent event) {
         packStatus.put(event.getPlayer().getUniqueId(), event.getStatus());
-        Session s = sessions.get(event.getPlayer().getUniqueId());
-        if (s != null) s.state().imagesEnabled = imagesAllowed(event.getPlayer().getUniqueId());
+        // 状态由每 tick 的 imagesAllowed() 读取，这里只记录
     }
 
     @EventHandler
@@ -202,6 +210,13 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
         switch (sub) {
             case "open", "reopen" -> { open(player); player.sendMessage("§a[FluxMenu] 已打开"); }
             case "close" -> { close(player); player.sendMessage("§7[FluxMenu] 已关闭"); }
+            case "menu" -> {
+                if (args.length < 2) { player.sendMessage("§e用法: /fluxmenu menu <名字>"); return true; }
+                var file = new java.io.File(getDataFolder(), "menus/" + args[1] + ".yml");
+                if (!file.isFile()) { player.sendMessage("§c找不到菜单: " + file); return true; }
+                open(player, new YamlScene(MenuDefinition.load(file)));
+                player.sendMessage("§a[FluxMenu] 已打开菜单 " + args[1]);
+            }
             case "pack" -> {
                 PackBuilder.Result p = pack;
                 if (p == null) player.sendMessage("§c资源包还没生成完");
