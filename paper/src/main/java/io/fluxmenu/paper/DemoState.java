@@ -6,4 +6,5 @@ public final class DemoState {
     public float imageWidth = 1.9f;
     public int clicks;
     public String lastAction = "等待输入";
+    public boolean imagesEnabled = true;
 }

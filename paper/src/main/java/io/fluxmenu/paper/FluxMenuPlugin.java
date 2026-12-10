@@ -1,20 +1,23 @@
 package io.fluxmenu.paper;
 
 import io.fluxmenu.core.Basis;
-import io.fluxmenu.core.Billboard;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 import org.joml.Vector3d;
@@ -28,6 +31,7 @@ import java.util.UUID;
 public final class FluxMenuPlugin extends JavaPlugin implements Listener {
 
     private final Map<UUID, Session> sessions = new HashMap<>();
+    private final Map<UUID, PlayerResourcePackStatusEvent.Status> packStatus = new HashMap<>();
     private final ImageRegistry images = new ImageRegistry();
     private volatile PackBuilder.Result pack;
     private volatile double maxDistance = 24;
@@ -39,12 +43,12 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
         rebuildPack();
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getScheduler().runTaskTimer(this, this::tickAll, 1L, 1L);
-        getLogger().info("FluxMenu v0.2 已启用");
+        getLogger().info("FluxMenu v0.3 已启用");
     }
 
     @Override
     public void onDisable() {
-        new ArrayList<>(sessions.keySet()).forEach(id -> closeById(id));
+        new ArrayList<>(sessions.keySet()).forEach(this::closeById);
     }
 
     // ------------------------------------------------------------------ 资源包
@@ -61,7 +65,7 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
                 PackBuilder.Result result = builder.build(images);
                 pack = result;
                 getLogger().info("资源包: " + result.zip() + " | 图片=" + result.images().size()
-                        + " | sha1=" + result.sha1());
+                        + " 动画=" + result.animations().size() + " | sha1=" + result.sha1());
                 if (!result.skipped().isEmpty()) {
                     getLogger().warning("跳过: " + String.join(", ", result.skipped()));
                 }
@@ -75,6 +79,13 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
     public ImageRegistry images() { return images; }
 
     public PackBuilder.Result pack() { return pack; }
+
+    /** 没见过状态 / 已接受 -> 显示图片；拒绝或失败 -> 隐藏图片。 */
+    public boolean imagesAllowed(UUID id) {
+        var status = packStatus.get(id);
+        return status == null || status == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED
+                || status == PlayerResourcePackStatusEvent.Status.ACCEPTED;
+    }
 
     // ------------------------------------------------------------------ 会话
 
@@ -95,7 +106,9 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
         Vector3d origin = basis.origin();
         Location anchor = new Location(eye.getWorld(), origin.x, origin.y, origin.z);
         Session session = new Session(this, player, basis, anchor);
+        session.state().imagesEnabled = imagesAllowed(player.getUniqueId());
         if (getConfig().getBoolean("use-marker-anchor", false)) session.attachMarker();
+        if (getConfig().getBoolean("interaction-hitbox", false)) session.attachGate(5.6f, 4.6f);
         sessions.put(player.getUniqueId(), session);
     }
 
@@ -140,6 +153,31 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler
+    public void onInteractEntity(PlayerInteractEntityEvent event) {
+        if (!(event.getRightClicked() instanceof Interaction)) return;
+        Session s = sessions.get(event.getPlayer().getUniqueId());
+        if (s == null || !s.isGate(event.getRightClicked())) return;
+        event.setCancelled(true);
+        s.click();
+    }
+
+    @EventHandler
+    public void onDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Player player)) return;
+        Session s = sessions.get(player.getUniqueId());
+        if (s == null || !s.isGate(event.getEntity())) return;
+        event.setCancelled(true);
+        s.click();
+    }
+
+    @EventHandler
+    public void onPackStatus(PlayerResourcePackStatusEvent event) {
+        packStatus.put(event.getPlayer().getUniqueId(), event.getStatus());
+        Session s = sessions.get(event.getPlayer().getUniqueId());
+        if (s != null) s.state().imagesEnabled = imagesAllowed(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         if (getConfig().getBoolean("auto-open-on-join", true)) {
             Bukkit.getScheduler().runTaskLater(this, () -> open(event.getPlayer()), 10L);
@@ -147,7 +185,10 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler
-    public void onQuit(PlayerQuitEvent event) { close(event.getPlayer()); }
+    public void onQuit(PlayerQuitEvent event) {
+        close(event.getPlayer());
+        packStatus.remove(event.getPlayer().getUniqueId());
+    }
 
     // ------------------------------------------------------------------ 命令
 
@@ -164,15 +205,17 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
             case "pack" -> {
                 PackBuilder.Result p = pack;
                 if (p == null) player.sendMessage("§c资源包还没生成完");
-                else player.sendMessage("§7[FluxMenu] " + p.zip() + " 图片=" + p.images().size() + " sha1=" + p.sha1());
+                else player.sendMessage("§7[FluxMenu] " + p.zip() + " 图片=" + p.images().size()
+                        + " 动画=" + p.animations().size() + " sha1=" + p.sha1());
             }
             case "reload-images" -> { rebuildPack(); player.sendMessage("§e[FluxMenu] 正在重新生成资源包…"); }
             case "stats" -> {
-                int tagged = player.getWorld().getEntitiesByClass(TextDisplay.class).stream()
-                        .filter(e -> e.getScoreboardTags().contains("fluxmenu"))
-                        .mapToInt(e -> 1).sum();
+                int tagged = 0;
+                for (TextDisplay d : player.getWorld().getEntitiesByClass(TextDisplay.class)) {
+                    if (d.getScoreboardTags().contains("fluxmenu")) tagged++;
+                }
                 player.sendMessage("§7[FluxMenu] 会话=" + sessions.size() + " 本世界实体=" + tagged
-                        + " 图片=" + images.size());
+                        + " 资源=" + images.size());
             }
             default -> player.sendMessage("§e用法: /fluxmenu [open|close|pack|reload-images|stats]");
         }

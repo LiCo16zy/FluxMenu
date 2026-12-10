@@ -3,12 +3,14 @@ package io.fluxmenu.paper;
 import io.fluxmenu.core.Basis;
 import io.fluxmenu.core.DrawList;
 import io.fluxmenu.core.Ui;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Marker;
 import org.bukkit.entity.Player;
 import org.joml.Vector3d;
 
-/** 一个玩家 + 一块屏幕 + 一个实体池。 */
+/** 一个玩家 + 一块屏幕 + 一个实体池（可选：Marker 锚点、Interaction 点击门）。 */
 public final class Session {
 
     private final FluxMenuPlugin plugin;
@@ -19,6 +21,7 @@ public final class Session {
     private final DisplayPool pool;
     private final DemoState state = new DemoState();
     private Marker marker;
+    private Interaction gate;
     private boolean clickPending;
 
     public Session(FluxMenuPlugin plugin, Player player, Basis basis, Location anchor) {
@@ -31,13 +34,29 @@ public final class Session {
     }
 
     public Player player() { return player; }
-    public Basis basis() { return basis; }
-    public Location anchor() { return anchor.clone(); }
+    public DemoState state() { return state; }
 
     public void attachMarker() {
         marker = anchor.getWorld().spawn(anchor, Marker.class);
         marker.setPersistent(false);
         marker.addScoreboardTag("fluxmenu.anchor");
+    }
+
+    /** Interaction 点击门：只对拥有者可见，事件里再校验玩家。 */
+    public void attachGate(float width, float height) {
+        gate = anchor.getWorld().spawn(anchor, Interaction.class, e -> {
+            e.setInteractionWidth(width);
+            e.setInteractionHeight(height);
+            e.setResponsive(true);
+            e.setPersistent(false);
+            e.setVisibleByDefault(false);
+            e.addScoreboardTag("fluxmenu.gate");
+        });
+        player.showEntity(plugin, gate);
+    }
+
+    public boolean isGate(org.bukkit.entity.Entity entity) {
+        return gate != null && gate.getUniqueId().equals(entity.getUniqueId());
     }
 
     public void click() { clickPending = true; }
@@ -66,5 +85,6 @@ public final class Session {
     public void close() {
         pool.destroy();
         if (marker != null) { marker.remove(); marker = null; }
+        if (gate != null) { gate.remove(); gate = null; }
     }
 }

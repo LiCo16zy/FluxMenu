@@ -6,6 +6,8 @@ screen-distance: 3.6
 max-distance: 24
 # 可选：生成 Marker 作为锚点（以后做编辑器移动 UI 用）
 use-marker-anchor: false
+# 是否生成 Interaction 点击门（默认关；开启后左/右键都算点击）
+interaction-hitbox: false
 # 图片目录：相对插件目录或绝对路径
 images-dir: "images"
 # 每张图最大边（超过则等比缩小）

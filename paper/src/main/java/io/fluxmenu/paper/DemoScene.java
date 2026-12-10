@@ -1,5 +1,6 @@
 package io.fluxmenu.paper;
 
+import io.fluxmenu.core.AnimationRef;
 import io.fluxmenu.core.Color;
 import io.fluxmenu.core.ImageRef;
 import io.fluxmenu.core.Ui;
@@ -7,13 +8,13 @@ import org.bukkit.entity.Player;
 
 import java.util.List;
 
-/** 演示界面：窗口控件 + 大图 + 缩略图行（全部来自资源包字形）。 */
+/** 演示界面：窗口控件 + 大图 + 缩略图行 + GIF（如果有）。 */
 public final class DemoScene {
 
     private static final Color IMAGE_BG = Color.argb(160, 10, 12, 18);
 
     public static void render(Ui ui, Player player, FluxMenuPlugin plugin, DemoState state) {
-        ui.beginWindow("FluxMenu v0.2", -2.2f, 1.2f);
+        ui.beginWindow("FluxMenu v0.3", -2.2f, 1.2f);
         ui.text("hello", "§7玩家 §f" + player.getName() + "  §8| §7字形图片通道");
 
         if (ui.button("btn.act", "§f点我")) {
@@ -30,21 +31,33 @@ public final class DemoScene {
         state.showBig = ui.checkbox("chk.big", "§7显示大图", state.showBig);
         state.imageWidth = ui.sliderFloat("sld.w", "§7图片宽度", state.imageWidth, 0.6f, 2.6f);
         ui.text("status", "§8最近: §7" + state.lastAction);
-        ui.text("tip", "§8左键点按钮；准星离开面板自动失效");
+        ui.text("tip", "§8左键点按钮；屏幕在身后自动失效");
         ui.endWindow();
 
-        List<ImageRef> images = plugin.images().all();
-        if (images.isEmpty()) {
-            ui.textAbs("noimg", "§c资源包还没生成（看控制台）", 0f, 0.2f, 0.6f);
+        if (!state.imagesEnabled) {
+            ui.textAbs("nopack", "§c资源包未加载：图片已隐藏（接受服务器资源包后恢复）", 0f, 0.2f, 0.55f);
             return;
         }
 
-        if (state.showBig) {
+        List<ImageRef> images = plugin.images().all();
+        List<AnimationRef> animations = plugin.images().animations();
+        if (images.isEmpty() && animations.isEmpty()) {
+            ui.textAbs("noimg", "§e图片目录为空或还没生成完（看控制台）", 0f, 0.2f, 0.55f);
+            return;
+        }
+
+        if (state.showBig && !images.isEmpty()) {
             ImageRef big = images.get(0);
             float w = state.imageWidth;
             float h = big.heightForWidth(w);
             ui.rectAbs("big.bg", 1.15f, 1.2f, w + 0.08f, h + 0.08f, IMAGE_BG);
             ui.imageAbs("big.img", big, 1.19f, 1.16f, w);
+        }
+
+        if (!animations.isEmpty()) {
+            AnimationRef anim = animations.get(0);
+            long tick = player.getWorld().getGameTime();
+            ui.imageAbs("gif.0", anim.frameAt(tick), 1.19f, -0.30f, 1.2f);
         }
 
         int thumbs = Math.min(images.size() - 1, 6);

@@ -1,38 +1,49 @@
 package io.fluxmenu.paper;
 
+import io.fluxmenu.core.AnimationRef;
 import io.fluxmenu.core.ImageRef;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * 把图片目录打成资源包：每张图 -> 一个私有码位字形（bitmap font provider）。
- * 只支持 PNG/JPG（WebP 需要额外解码器，先跳过并提示）。
+ * 图片目录 -> 资源包：每张图（或 GIF 的每一帧）编成一个私有码位字形。
+ * 只依赖字体 provider，不碰物品模型，因此不受 26.x 物品 schema 变动影响。
  */
 public final class PackBuilder {
 
     private static final int FONT_HEIGHT = 8;
     private static final int FONT_ASCENT = 4;
     private static final char FIRST = '\uE000';
+    private static final int MAX_GLYPHS = 2048;
+    private static final int MAX_GIF_FRAMES = 24;
 
     private final Path imageDir;
     private final Path outDir;
     private final int maxSize;
     private final int maxImages;
+
+    private int cpIndex;
+    private final StringBuilder providers = new StringBuilder();
+    private final List<ImageRef> imageRefs = new ArrayList<>();
+    private final List<AnimationRef> animationRefs = new ArrayList<>();
+    private final List<String> skipped = new ArrayList<>();
 
     public PackBuilder(Path imageDir, Path outDir, int maxSize, int maxImages) {
         this.imageDir = imageDir;
@@ -41,64 +52,42 @@ public final class PackBuilder {
         this.maxImages = maxImages;
     }
 
-    public record Result(Path zip, String sha1, List<ImageRef> images, List<String> skipped) {}
+    public record Result(Path zip, String sha1, List<ImageRef> images,
+                         List<AnimationRef> animations, List<String> skipped) {}
 
     public Result build(ImageRegistry registry) throws IOException {
+        registry.clear();
+        providers.setLength(0);
+        imageRefs.clear();
+        animationRefs.clear();
+        skipped.clear();
+        cpIndex = 0;
+
         Files.createDirectories(outDir);
-        Path assets = outDir.resolve("assets/fluxmenu/textures/ui");
+        Path textures = outDir.resolve("assets/fluxmenu/textures/ui");
         Path fontDir = outDir.resolve("assets/fluxmenu/font");
         deleteTree(outDir.resolve("assets"));
-        Files.createDirectories(assets);
+        Files.createDirectories(textures);
         Files.createDirectories(fontDir);
 
         List<Path> files = new ArrayList<>();
         if (Files.isDirectory(imageDir)) {
             try (var stream = Files.list(imageDir)) {
                 stream.filter(Files::isRegularFile)
-                        .filter(p -> {
-                            String n = p.getFileName().toString().toLowerCase(Locale.ROOT);
-                            return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg");
-                        })
+                        .filter(this::supported)
                         .sorted()
                         .forEach(files::add);
             }
         }
 
-        List<ImageRef> refs = new ArrayList<>();
-        List<String> skipped = new ArrayList<>();
-        StringBuilder providers = new StringBuilder();
-
-        int index = 0;
+        int count = 0;
         for (Path file : files) {
-            if (refs.size() >= maxImages) break;
-            BufferedImage src;
-            try {
-                src = ImageIO.read(file.toFile());
-            } catch (IOException e) {
-                skipped.add(file.getFileName() + " (read error)");
-                continue;
+            if (count >= maxImages || cpIndex >= MAX_GLYPHS) break;
+            if (file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".gif")) {
+                if (buildGif(file, textures)) count++;
+            } else {
+                if (buildImage(file, textures)) count++;
             }
-            if (src == null) {
-                skipped.add(file.getFileName() + " (unsupported format)");
-                continue;
-            }
-            BufferedImage scaled = scale(src, maxSize);
-            String name = String.format("img_%02d", index);
-            ImageIO.write(scaled, "png", assets.resolve(name + ".png").toFile());
-
-            char cp = (char) (FIRST + index);
-            float advance = FONT_HEIGHT * (float) scaled.getWidth() / scaled.getHeight();
-            ImageRef ref = new ImageRef(file.getFileName().toString(), "fluxmenu:ui", cp,
-                    scaled.getWidth(), scaled.getHeight(), advance);
-            refs.add(ref);
-            registry.put(ref);
-
-            if (providers.length() > 0) providers.append(",");
-            providers.append("{\"type\":\"bitmap\",\"file\":\"fluxmenu:ui/").append(name)
-                    .append(".png\",\"ascent\":").append(FONT_ASCENT)
-                    .append(",\"height\":").append(FONT_HEIGHT)
-                    .append(",\"chars\":[\"\\u").append(String.format("%04X", (int) cp)).append("\"]}");
-            index++;
         }
 
         Files.writeString(fontDir.resolve("ui.json"),
@@ -115,14 +104,94 @@ public final class PackBuilder {
                     String rel = outDir.relativize(p).toString().replace('\\', '/');
                     if (rel.endsWith(".zip")) continue;
                     ZipEntry entry = new ZipEntry(rel);
-                    entry.setTime(946684800000L); // 固定时间戳，保证多次生成 sha1 一致
+                    entry.setTime(946684800000L);
                     zos.putNextEntry(entry);
                     Files.copy(p, zos);
                     zos.closeEntry();
                 }
             }
         }
-        return new Result(zip, sha1(zip), refs, skipped);
+        return new Result(zip, sha1(zip), List.copyOf(imageRefs), List.copyOf(animationRefs), List.copyOf(skipped));
+    }
+
+    private boolean buildImage(Path file, Path textures) {
+        BufferedImage src = read(file);
+        if (src == null) return false;
+        BufferedImage scaled = scale(src, maxSize);
+        String name = "img_" + cpIndex;
+        writePng(scaled, textures.resolve(name + ".png"));
+        char cp = (char) (FIRST + cpIndex);
+        float advance = FONT_HEIGHT * (float) scaled.getWidth() / scaled.getHeight();
+        ImageRef ref = new ImageRef(file.getFileName().toString(), "fluxmenu:ui", cp,
+                scaled.getWidth(), scaled.getHeight(), advance);
+        imageRefs.add(ref);
+        appendProvider(name, cp);
+        cpIndex++;
+        return true;
+    }
+
+    private boolean buildGif(Path file, Path textures) {
+        try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {
+            if (in == null) return false;
+            Iterator<ImageReader> readers = ImageIO.getImageReadersByFormatName("gif");
+            if (!readers.hasNext()) return false;
+            ImageReader reader = readers.next();
+            reader.setInput(in);
+            int frameCount = Math.min(reader.getNumImages(true), MAX_GIF_FRAMES);
+            List<ImageRef> frames = new ArrayList<>();
+            for (int i = 0; i < frameCount && cpIndex < MAX_GLYPHS; i++) {
+                BufferedImage frame = reader.read(i);
+                BufferedImage scaled = scale(frame, maxSize);
+                String name = "gif_" + cpIndex;
+                writePng(scaled, textures.resolve(name + ".png"));
+                char cp = (char) (FIRST + cpIndex);
+                float advance = FONT_HEIGHT * (float) scaled.getWidth() / scaled.getHeight();
+                ImageRef ref = new ImageRef(file.getFileName().toString(), "fluxmenu:ui", cp,
+                        scaled.getWidth(), scaled.getHeight(), advance);
+                frames.add(ref);
+                appendProvider(name, cp);
+                cpIndex++;
+            }
+            reader.dispose();
+            if (frames.size() < 2) return false;
+            animationRefs.add(new AnimationRef(file.getFileName().toString(), List.copyOf(frames), 4));
+            return true;
+        } catch (Exception e) {
+            skipped.add(file.getFileName() + " (gif error: " + e.getMessage() + ")");
+            return false;
+        }
+    }
+
+    private void appendProvider(String name, char cp) {
+        if (providers.length() > 0) providers.append(",");
+        providers.append("{\"type\":\"bitmap\",\"file\":\"fluxmenu:ui/").append(name)
+                .append(".png\",\"ascent\":").append(FONT_ASCENT)
+                .append(",\"height\":").append(FONT_HEIGHT)
+                .append(",\"chars\":[\"\\u").append(String.format("%04X", (int) cp)).append("\"]}");
+    }
+
+    private boolean supported(Path path) {
+        String n = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".gif");
+    }
+
+    private BufferedImage read(Path file) {
+        try {
+            BufferedImage img = ImageIO.read(file.toFile());
+            if (img == null) skipped.add(file.getFileName() + " (unsupported format)");
+            return img;
+        } catch (IOException e) {
+            skipped.add(file.getFileName() + " (read error)");
+            return null;
+        }
+    }
+
+    private static void writePng(BufferedImage image, Path target) {
+        try {
+            ImageIO.write(image, "png", target.toFile());
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static BufferedImage scale(BufferedImage src, int max) {
