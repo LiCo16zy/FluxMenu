@@ -1,0 +1,15 @@
+name: FluxMenu
+version: '${version}'
+main: io.fluxmenu.FluxMenuPlugin
+api-version: '1.21'
+description: Server-side IMGUI menus built on FluxUI
+authors: [ FluxMenu ]
+commands:
+  fluxmenu:
+    description: Open or close the FluxMenu test panel
+    usage: /fluxmenu [close|stats|reopen]
+    aliases: [fm]
+permissions:
+  fluxmenu.use:
+    description: Open the FluxMenu panel
+    default: true
