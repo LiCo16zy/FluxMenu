@@ -23,6 +23,8 @@ public final class Ui {
     public static final float SPACING_Y = 0.05f;
     public static final float TITLE_H = 0.30f;
     public static final float Z_STEP = 0.002f;
+    /** 同层内按绘制顺序递增的微小 z，避免共面闪烁（0.2mm，肉眼不可见）。 */
+    public static final float Z_MICRO = 0.0002f;
 
     private static final float PX = 0.028f;
     private static final Color WINDOW_BG = Color.argb(240, 15, 15, 15);
@@ -49,6 +51,7 @@ public final class Ui {
     private int layer;
 
     private boolean inWindow;
+    private int drawIndex;
     private float winX, winY, cursorX, cursorY, lineH, contentMaxX, contentMaxY;
     private boolean sameLine, firstOnLine;
     private float winW = 3.4f, winH = 2.2f;
@@ -64,6 +67,7 @@ public final class Ui {
         sameLine = false;
         firstOnLine = true;
         layer = 0;
+        drawIndex = 0;
     }
 
     public DrawList end() { return frame; }
@@ -87,9 +91,15 @@ public final class Ui {
 
     public void layer(int value) { this.layer = value; }
 
+    /** 本帧第 n 个图元的 z：layer 决定大层，绘制顺序决定同层前后。 */
+    private float nextZ() {
+        return layer * Z_STEP + (drawIndex++) * Z_MICRO;
+    }
+
     public void textAbs(String id, String text, float cx, float cy, float scale, Align align) {
-        Matrix4d m = new Matrix4d(top().matrix).translate(cx, cy, z()).scale(scale, scale, 1f);
-        frame.add(new Command.Text(id, text, null, m, scale, 255, align, false, z()));
+        float z = nextZ();
+        Matrix4d m = new Matrix4d(top().matrix).translate(cx, cy, z).scale(scale, scale, 1f);
+        frame.add(new Command.Text(id, text, null, m, scale, 255, align, false, z));
     }
 
     public void textAbs(String id, String text, float cx, float cy, float scale) {
@@ -99,10 +109,11 @@ public final class Ui {
     public void imageAbs(String id, ImageRef ref, float x, float y, float width) {
         float h = ref.heightForWidth(width);
         float s = ref.scaleForWidth(width);
+        float z = nextZ();
         Matrix4d m = new Matrix4d(top().matrix)
-                .translate(x + width / 2f, y - h / 2f, z())
+                .translate(x + width / 2f, y - h / 2f, z)
                 .scale(s, s, 1f);
-        frame.add(new Command.Text(id, ref.glyph(), ref.font(), m, s, 255, Align.CENTER, false, z()));
+        frame.add(new Command.Text(id, ref.glyph(), ref.font(), m, s, 255, Align.CENTER, false, z));
     }
 
     /** 一行多图：所有字形拼进同一个 TextDisplay，1 个实体画 N 张图。 */
@@ -116,40 +127,17 @@ public final class Ui {
             advance += ref.glyphAdvance();
         }
         float s = width / (advance * ImageRef.PIXEL);
+        float z = nextZ();
         Matrix4d m = new Matrix4d(top().matrix)
-                .translate(x + width / 2f, y - h / 2f, z())
+                .translate(x + width / 2f, y - h / 2f, z)
                 .scale(s, s, 1f);
-        frame.add(new Command.Text(id, text.toString(), refs.get(0).font(), m, s, 255, Align.CENTER, false, z()));
-    }
-
-    /** 以中心点绘制、可自由拉伸的图（九宫格用）。 */
-    public void imageRect(String id, ImageRef ref, float cx, float cy, float w, float h) {
-        float sx = w / (ref.glyphAdvance() * ImageRef.PIXEL);
-        float sy = h / (ImageRef.GLYPH_HEIGHT * ImageRef.PIXEL);
-        Matrix4d m = new Matrix4d(top().matrix).translate(cx, cy, z()).scale(sx, sy, 1f);
-        frame.add(new Command.Text(id, ref.glyph(), ref.font(), m, 1f, 255, Align.CENTER, false, z()));
-    }
-
-    /** 九宫格：x 为左边缘，y 为顶边，向下延伸 h。border 为四角在世界单位里的边长。 */
-    public void nineSlice(String id, NineSliceRef ns, float x, float y, float w, float h, float border) {
-        float b = Math.min(border, Math.min(w, h) / 2f);
-        float midW = Math.max(0.001f, w - 2 * b);
-        float midH = Math.max(0.001f, h - 2 * b);
-        float[] cw = {b, midW, b};
-        float[] ch = {b, midH, b};
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                float left = x + (col == 0 ? 0 : col == 1 ? b : w - b);
-                float top = y - (row == 0 ? 0 : row == 1 ? b : h - b);
-                imageRect(id + "." + row + col, ns.tile(col, row),
-                        left + cw[col] / 2f, top - ch[row] / 2f, cw[col], ch[row]);
-            }
-        }
+        frame.add(new Command.Text(id, text.toString(), refs.get(0).font(), m, s, 255, Align.CENTER, false, z));
     }
 
     public void rectAbs(String id, float x, float y, float w, float h, Color color) {
-        Matrix4d m = new Matrix4d(top().matrix).translate(x, y - h, z()).scale(w, h, 1f);
-        frame.add(new Command.Rect(id, m, color, z()));
+        float z = nextZ();
+        Matrix4d m = new Matrix4d(top().matrix).translate(x, y - h, z).scale(w, h, 1f);
+        frame.add(new Command.Rect(id, m, color, z));
     }
 
     public void beginWindow(String title, float x, float y) {

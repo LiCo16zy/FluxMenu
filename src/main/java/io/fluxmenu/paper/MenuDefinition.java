@@ -17,6 +17,8 @@ public final class MenuDefinition {
     public boolean background = true;
     public float width = 3.4f;
     public float height = 1.8f;
+    /** null = 用 config 的默认值。 */
+    public Boolean follow = null;
     public final List<Widget> widgets = new ArrayList<>();
 
     public record Widget(String type, String id, String text, String source, List<String> sources,
@@ -31,6 +33,7 @@ public final class MenuDefinition {
         def.background = yaml.getBoolean("background", true);
         def.width = (float) yaml.getDouble("width", 3.4);
         def.height = (float) yaml.getDouble("height", 1.8);
+        if (yaml.get("follow") != null) def.follow = yaml.getBoolean("follow");
         for (Map<?, ?> raw : yaml.getMapList("widgets")) {
             String type = str(raw.get("type"), "text");
             String id = str(raw.get("id"), type + "_" + def.widgets.size());

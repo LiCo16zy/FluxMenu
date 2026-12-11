@@ -86,7 +86,7 @@ widgets:
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `type` | text / button / rect / image / imageRow / nineSlice | 控件类型 |
+| `type` | text / button / rect / image / imageRow | 控件类型 |
 | `id` | 字符串 | 唯一（复用实体用，别重复） |
 | `text` | 字符串 | 文本/按钮文字，支持 `§` 颜色 |
 | `source` | 文件名 | 单图 |
@@ -105,28 +105,6 @@ widgets:
 | `command: spawn` | 以玩家身份执行命令 |
 | `console: say %player% 买了东西` | 控制台执行，`%player%` 替换 |
 | `sound: ui.button.click` | 播放音效 |
-
-### 九宫格（可拉伸面板）
-
-1. 图片命名成 `xxx.9.png`；
-2. 在 `images/nine-slice.yml` 里写切边像素：
-
-```yaml
-panel.9.png: 16
-```
-
-3. 菜单里：
-
-```yaml
-  - type: nineSlice
-    id: panel
-    source: "panel.9.png"
-    x: 0.1
-    y: -0.05
-    w: 2.4
-    h: 1.2
-    scale: 0.16     # 四角的世界单位边长
-```
 
 ## 5. 打开与调试
 

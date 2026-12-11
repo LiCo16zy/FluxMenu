@@ -47,7 +47,6 @@ public final class PackBuilder {
     private final List<ImageRef> imageRefs = new ArrayList<>();
     private final List<AnimationRef> animationRefs = new ArrayList<>();
     private final List<String> skipped = new ArrayList<>();
-    private final Map<String, Integer> nineSliceBorders = new HashMap<>();
 
     public PackBuilder(Path imageDir, Path outDir, int maxSize, int maxImages) {
         this.imageDir = imageDir;
@@ -64,7 +63,6 @@ public final class PackBuilder {
         providers.setLength(0);
         imageRefs.clear();
         animationRefs.clear();
-        nineSlices.clear();
         skipped.clear();
         cpIndex = 0;
 
@@ -74,8 +72,6 @@ public final class PackBuilder {
         deleteTree(outDir.resolve("assets"));
         Files.createDirectories(textures);
         Files.createDirectories(fontDir);
-
-        loadNineSliceBorders();
 
         List<Path> files = new ArrayList<>();
         if (Files.isDirectory(imageDir)) {
@@ -93,8 +89,6 @@ public final class PackBuilder {
             String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
             if (name.endsWith(".gif")) {
                 if (buildGif(file, textures)) count++;
-            } else if (name.endsWith(".9.png")) {
-                if (buildNineSlice(file, textures)) count++;
             } else {
                 if (buildImage(file, textures)) count++;
             }
@@ -123,7 +117,6 @@ public final class PackBuilder {
         }
         for (var ref : imageRefs) registry.put(ref);
         for (var anim : animationRefs) registry.putAnimation(anim);
-        for (var ns : nineSlices) registry.putNineSlice(ns);
         return new Result(zip, sha1(zip), List.copyOf(imageRefs), List.copyOf(animationRefs), List.copyOf(skipped));
     }
 
@@ -142,55 +135,6 @@ public final class PackBuilder {
         cpIndex++;
         return true;
     }
-
-    private void loadNineSliceBorders() {
-        nineSliceBorders.clear();
-        Path yml = imageDir.resolve("nine-slice.yml");
-        if (!Files.isRegularFile(yml)) return;
-        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(yml.toFile());
-        for (String key : cfg.getKeys(false)) {
-            nineSliceBorders.put(key, cfg.getInt(key, 16));
-        }
-    }
-
-    private boolean buildNineSlice(Path file, Path textures) {
-        BufferedImage src = read(file);
-        if (src == null) return false;
-        String name = file.getFileName().toString();
-        int border = nineSliceBorders.getOrDefault(name, 16);
-        int w = src.getWidth();
-        int h = src.getHeight();
-        int b = Math.max(1, Math.min(border, Math.min(w, h) / 2));
-        int[] cw = {b, w - 2 * b, b};
-        int[] ch = {b, h - 2 * b, b};
-        int[] cx = {0, b, w - b};
-        int[] cy = {0, b, h - b};
-        List<ImageRef> tiles = new ArrayList<>();
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                int tw = Math.max(1, cw[col]);
-                int th = Math.max(1, ch[row]);
-                BufferedImage tile = src.getSubimage(cx[col], cy[row], tw, th);
-                BufferedImage scaled = scale(tile, maxSize);
-                String tileName = "nine_" + cpIndex;
-                writePng(scaled, textures.resolve(tileName + ".png"));
-                char cp = (char) (FIRST + cpIndex);
-                float advance = FONT_HEIGHT * (float) scaled.getWidth() / scaled.getHeight();
-                ImageRef ref = new ImageRef(name, "fluxmenu:ui", cp, scaled.getWidth(), scaled.getHeight(), advance);
-                tiles.add(ref);
-                appendProvider(tileName, cp);
-                cpIndex++;
-            }
-        }
-        registryNineSlice(name, tiles, b, w, h);
-        return true;
-    }
-
-    private void registryNineSlice(String key, List<ImageRef> tiles, int border, int w, int h) {
-        this.nineSlices.add(new io.fluxmenu.core.NineSliceRef(key, List.copyOf(tiles), border, w, h));
-    }
-
-    private final List<io.fluxmenu.core.NineSliceRef> nineSlices = new ArrayList<>();
 
     private boolean buildGif(Path file, Path textures) {
         try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {

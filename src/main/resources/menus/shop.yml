@@ -4,6 +4,7 @@ y: 1.1
 width: 3.6
 height: 1.9
 background: true
+follow: false
 widgets:
   - type: text
     id: welcome
@@ -23,14 +24,6 @@ widgets:
     x: 0.15
     y: -1.35
     w: 1.5
-  - type: nineSlice
-    id: panel
-    source: "a.9.png"
-    x: 1.95
-    y: -1.55
-    w: 1.3
-    h: 0.45
-    scale: 0.14
   - type: button
     id: buy
     text: "§f购买"

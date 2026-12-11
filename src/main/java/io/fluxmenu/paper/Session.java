@@ -39,6 +39,8 @@ public final class Session {
 
     public Player player() { return player; }
 
+    public Basis basis() { return basis; }
+
     public void attachMarker() {
         marker = anchor.getWorld().spawn(anchor, Marker.class);
         marker.setPersistent(false);
@@ -68,17 +70,13 @@ public final class Session {
     public boolean tick(double maxDistance) {
         Location eye = player.getEyeLocation();
         if (follow) {
-            Vector3d flat = new Vector3d(player.getLocation().getDirection().getX(), 0,
-                    player.getLocation().getDirection().getZ());
-            if (flat.lengthSquared() < 1e-6) flat.set(0, 0, 1);
-            flat.normalize();
+            Vector3d flat = FluxMenuPlugin.flatDirection(player);
             basis = Basis.facing(new Vector3d(eye.getX(), eye.getY(), eye.getZ()), flat,
                     Math.sqrt(eye.distanceSquared(anchor)));
             pool.setBasis(basis);
         }
         if (!eye.getWorld().equals(anchor.getWorld())) return false;
         if (eye.distanceSquared(anchor) > maxDistance * maxDistance) return false;
-        if (!basis.isInFront(new Vector3d(eye.getX(), eye.getY(), eye.getZ()))) return false;
 
         Vector3d dir = player.getLocation().getDirection().toVector3d();
         Vector3d hit = basis.intersect(new Vector3d(eye.getX(), eye.getY(), eye.getZ()), dir);
@@ -88,6 +86,11 @@ public final class Session {
         ui.begin();
         scene.render(ui, player, plugin, plugin.imagesAllowed(player.getUniqueId()));
         DrawList frame = ui.end();
+        // 渲染过程中可能被 close()/open() 换掉：此时旧池必须销毁，且不能再画这一帧（否则会复活实体）。
+        if (plugin.sessionOf(player) != this) {
+            pool.destroy();
+            return false;
+        }
         pool.beginFrame();
         frame.commands().forEach(pool::draw);
         pool.endFrame();

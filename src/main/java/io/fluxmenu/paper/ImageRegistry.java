@@ -13,17 +13,10 @@ public final class ImageRegistry {
 
     private final Map<String, ImageRef> images = new LinkedHashMap<>();
     private final Map<String, AnimationRef> animations = new LinkedHashMap<>();
-    private final Map<String, io.fluxmenu.core.NineSliceRef> nineSlices = new LinkedHashMap<>();
 
     public synchronized void put(ImageRef ref) { images.put(ref.key(), ref); }
 
     public synchronized void putAnimation(AnimationRef ref) { animations.put(ref.key(), ref); }
-
-    public synchronized void putNineSlice(io.fluxmenu.core.NineSliceRef ref) { nineSlices.put(ref.key(), ref); }
-
-    public synchronized io.fluxmenu.core.NineSliceRef getNineSlice(String key) { return nineSlices.get(key); }
-
-    public synchronized java.util.List<io.fluxmenu.core.NineSliceRef> nineSlices() { return new ArrayList<>(nineSlices.values()); }
 
     public synchronized ImageRef get(String key) { return images.get(key); }
 
@@ -31,7 +24,7 @@ public final class ImageRegistry {
 
     public synchronized List<AnimationRef> animations() { return new ArrayList<>(animations.values()); }
 
-    public synchronized void clear() { images.clear(); animations.clear(); nineSlices.clear(); }
+    public synchronized void clear() { images.clear(); animations.clear(); }
 
-    public synchronized int size() { return images.size() + animations.size() + nineSlices.size(); }
+    public synchronized int size() { return images.size() + animations.size(); }
 }

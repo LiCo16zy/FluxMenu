@@ -19,7 +19,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.util.Vector;
 import org.joml.Vector3d;
 
 import java.nio.file.Path;
@@ -41,12 +40,12 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
     public void onEnable() {
         saveDefaultConfig();
         maxDistance = getConfig().getDouble("max-distance", 24);
-        maxEntities = getConfig().getInt("max-entities", 150);
+        maxEntities = getConfig().getInt("max-entities", 300);
         rebuildPack();
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getScheduler().runTaskTimer(this, this::tickAll, 1L, 1L);
         saveResource("menus/shop.yml", false);
-        getLogger().info("FluxMenu v0.5 已启用");
+        getLogger().info("FluxMenu v0.6 已启用");
     }
 
     @Override
@@ -63,7 +62,7 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
                 if (!dir.isAbsolute()) dir = getDataFolder().toPath().resolve(dir);
                 PackBuilder builder = new PackBuilder(dir,
                         getDataFolder().toPath().resolve("pack"),
-                        getConfig().getInt("max-image-size", 512),
+                        getConfig().getInt("max-image-size", 1024),
                         getConfig().getInt("max-images", 12));
                 PackBuilder.Result result = builder.build(images);
                 pack = result;
@@ -95,26 +94,36 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
     // ------------------------------------------------------------------ 会话
 
     public void open(Player player) {
-        open(player, new DemoScene());
+        open(player, new DemoScene(), followDefault());
     }
 
     public void open(Player player, Scene scene) {
+        open(player, scene, followDefault());
+    }
+
+    private boolean followDefault() {
+        return "player".equalsIgnoreCase(getConfig().getString("follow-mode", "fixed"));
+    }
+
+    /** 水平朝向只取 yaw，低头/抬头时也稳定。 */
+    public static Vector3d flatDirection(Player player) {
+        double yaw = Math.toRadians(player.getLocation().getYaw());
+        return new Vector3d(-Math.sin(yaw), 0, Math.cos(yaw));
+    }
+
+    public void open(Player player, Scene scene, boolean follow) {
         close(player);
         Location eye = player.getEyeLocation();
-        Vector dir = eye.getDirection().clone();
-        dir.setY(0);
-        if (dir.lengthSquared() < 1e-6) dir = new Vector(0, 0, 1);
-        dir.normalize();
+        Vector3d flat = flatDirection(player);
 
         double distance = getConfig().getDouble("screen-distance", 3.6);
         Basis basis = Basis.facing(
                 new Vector3d(eye.getX(), eye.getY(), eye.getZ()),
-                new Vector3d(dir.getX(), dir.getY(), dir.getZ()),
+                flat,
                 distance);
 
         Vector3d origin = basis.origin();
         Location anchor = new Location(eye.getWorld(), origin.x, origin.y, origin.z);
-        boolean follow = "player".equalsIgnoreCase(getConfig().getString("follow-mode", "fixed"));
         Session session = new Session(this, player, basis, anchor, follow, scene);
         if (getConfig().getBoolean("use-marker-anchor", false)) session.attachMarker();
         if (getConfig().getBoolean("interaction-hitbox", false)) session.attachGate(5.6f, 4.6f);
@@ -125,6 +134,8 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
         Session s = sessions.remove(player.getUniqueId());
         if (s != null) s.close();
     }
+
+    public Session sessionOf(Player player) { return sessions.get(player.getUniqueId()); }
 
     private void closeById(UUID id) {
         Session s = sessions.remove(id);
@@ -214,8 +225,16 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
                 if (args.length < 2) { player.sendMessage("§e用法: /fluxmenu menu <名字>"); return true; }
                 var file = new java.io.File(getDataFolder(), "menus/" + args[1] + ".yml");
                 if (!file.isFile()) { player.sendMessage("§c找不到菜单: " + file); return true; }
-                open(player, new YamlScene(MenuDefinition.load(file)));
+                MenuDefinition def = MenuDefinition.load(file);
+                open(player, new YamlScene(def), def.follow != null ? def.follow : followDefault());
                 player.sendMessage("§a[FluxMenu] 已打开菜单 " + args[1]);
+            }
+            case "debug" -> {
+                Session s = sessions.get(player.getUniqueId());
+                if (s == null) { player.sendMessage("§7[FluxMenu] 无会话"); return true; }
+                var b = s.basis();
+                player.sendMessage(String.format("§7origin=%.2f,%.2f,%.2f normal=%.2f,%.2f,%.2f",
+                        b.origin().x, b.origin().y, b.origin().z, b.normal().x, b.normal().y, b.normal().z));
             }
             case "pack" -> {
                 PackBuilder.Result p = pack;

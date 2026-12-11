@@ -2,19 +2,20 @@
 auto-open-on-join: true
 # 屏幕放在眼前多远（方块）
 screen-distance: 3.6
-# 超出这个距离或屏幕在身后就销毁
+ # 超出这个距离就销毁（不看是否在身后）
 max-distance: 24
 # 可选：生成 Marker 作为锚点（以后做编辑器移动 UI 用）
 use-marker-anchor: false
-# fixed=打开时定住；player=每 tick 跟随玩家（屏幕随玩家平移/转向）
+ # 默认跟随方式：fixed=打开时定住；player=每 tick 跟随玩家
+ # 菜单 yml 里可用 follow: true/false 覆盖单个面板
 follow-mode: fixed
 # 实体预算，超过会日志告警
-max-entities: 150
+ max-entities: 300
 # 是否生成 Interaction 点击门（默认关；开启后左/右键都算点击）
 interaction-hitbox: false
 # 图片目录：相对插件目录或绝对路径
 images-dir: "images"
-# 每张图最大边（超过则等比缩小）
-max-image-size: 512
+ # 每张图最大边（只有超过这个像素才等比缩小）
+ max-image-size: 1024
 # 单次最多打包多少张图（私有码位有限）
 max-images: 12
