@@ -16,7 +16,7 @@ public final class Session {
     private final FluxMenuPlugin plugin;
     private final Player player;
     private Basis basis;
-    private final boolean follow;
+    private final Mode mode;
     private boolean budgetWarned;
     private final Location anchor;
     private final Ui ui;
@@ -26,11 +26,11 @@ public final class Session {
     private Interaction gate;
     private boolean clickPending;
 
-    public Session(FluxMenuPlugin plugin, Player player, Basis basis, Location anchor, boolean follow, Scene scene) {
+    public Session(FluxMenuPlugin plugin, Player player, Basis basis, Location anchor, Mode mode, Scene scene) {
         this.plugin = plugin;
         this.player = player;
         this.basis = basis;
-        this.follow = follow;
+        this.mode = mode;
         this.scene = scene;
         this.anchor = anchor.clone();
         this.ui = new Ui();
@@ -40,6 +40,8 @@ public final class Session {
     public Player player() { return player; }
 
     public Basis basis() { return basis; }
+
+    public Mode mode() { return mode; }
 
     public String pointerInfo() { return ui.pointerInfo(); }
 
@@ -68,13 +70,19 @@ public final class Session {
 
     public void click() { clickPending = true; }
 
+    public enum Mode { FIXED, FOLLOW, FACE }
+
     /** 返回 false 表示应当关闭。 */
     public boolean tick(double maxDistance) {
         Location eye = player.getEyeLocation();
-        if (follow) {
+        if (mode == Mode.FOLLOW) {
             Vector3d flat = FluxMenuPlugin.flatDirection(player);
             basis = Basis.facing(new Vector3d(eye.getX(), eye.getY(), eye.getZ()), flat,
                     Math.sqrt(eye.distanceSquared(anchor)));
+            pool.setBasis(basis);
+        } else if (mode == Mode.FACE) {
+            Vector3d toEye = new Vector3d(eye.getX(), eye.getY(), eye.getZ()).sub(basis.origin());
+            basis = Basis.facingAt(basis.origin(), toEye);
             pool.setBasis(basis);
         }
         if (!eye.getWorld().equals(anchor.getWorld())) return false;

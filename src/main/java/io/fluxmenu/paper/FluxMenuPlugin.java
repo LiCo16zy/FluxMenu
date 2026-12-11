@@ -94,15 +94,19 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
     // ------------------------------------------------------------------ 会话
 
     public void open(Player player) {
-        open(player, new DemoScene(), followDefault());
+        open(player, new DemoScene(), defaultMode());
     }
 
     public void open(Player player, Scene scene) {
-        open(player, scene, followDefault());
+        open(player, scene, defaultMode());
     }
 
-    private boolean followDefault() {
-        return "player".equalsIgnoreCase(getConfig().getString("follow-mode", "fixed"));
+    private Session.Mode defaultMode() {
+        return switch (String.valueOf(getConfig().getString("follow-mode", "fixed")).toLowerCase()) {
+            case "player" -> Session.Mode.FOLLOW;
+            case "face" -> Session.Mode.FACE;
+            default -> Session.Mode.FIXED;
+        };
     }
 
     /** 水平朝向只取 yaw，低头/抬头时也稳定。 */
@@ -111,7 +115,7 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
         return new Vector3d(-Math.sin(yaw), 0, Math.cos(yaw));
     }
 
-    public void open(Player player, Scene scene, boolean follow) {
+    public void open(Player player, Scene scene, Session.Mode mode) {
         close(player);
         Location eye = player.getEyeLocation();
         Vector3d flat = flatDirection(player);
@@ -124,7 +128,7 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
 
         Vector3d origin = basis.origin();
         Location anchor = new Location(eye.getWorld(), origin.x, origin.y, origin.z);
-        Session session = new Session(this, player, basis, anchor, follow, scene);
+        Session session = new Session(this, player, basis, anchor, mode, scene);
         if (getConfig().getBoolean("use-marker-anchor", false)) session.attachMarker();
         if (getConfig().getBoolean("interaction-hitbox", false)) session.attachGate(5.6f, 4.6f);
         sessions.put(player.getUniqueId(), session);
@@ -226,7 +230,11 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
                 var file = new java.io.File(getDataFolder(), "menus/" + args[1] + ".yml");
                 if (!file.isFile()) { player.sendMessage("§c找不到菜单: " + file); return true; }
                 MenuDefinition def = MenuDefinition.load(file);
-                open(player, new YamlScene(def), def.follow != null ? def.follow : followDefault());
+                Session.Mode mode = def.follow != null
+                        ? (def.follow ? Session.Mode.FOLLOW : Session.Mode.FIXED)
+                        : defaultMode();
+                if (def.face != null && def.face) mode = Session.Mode.FACE;
+                open(player, new YamlScene(def), mode);
                 player.sendMessage("§a[FluxMenu] 已打开菜单 " + args[1]);
             }
             case "debug" -> {
@@ -236,6 +244,7 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
                 player.sendMessage(String.format("§7origin=%.2f,%.2f,%.2f normal=%.2f,%.2f,%.2f",
                         b.origin().x, b.origin().y, b.origin().z, b.normal().x, b.normal().y, b.normal().z));
                 player.sendMessage("§7指针: " + s.pointerInfo());
+                player.sendMessage("§7mode=" + s.mode() + " yaw=" + String.format("%.1f", player.getLocation().getYaw()));
             }
             case "pack" -> {
                 PackBuilder.Result p = pack;

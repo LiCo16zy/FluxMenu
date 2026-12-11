@@ -33,6 +33,16 @@ public final class Basis {
     }
 
     public Vector3d origin() { return new Vector3d(origin); }
+
+    /** 位置固定、只让平面转向某个方向（normal 指向观察者）。 */
+    public static Basis facingAt(Vector3d origin, Vector3d normal) {
+        Vector3d n = new Vector3d(normal.x, 0, normal.z);
+        if (n.lengthSquared() < 1e-9) n.set(0, 0, 1);
+        n.normalize();
+        Vector3d up = new Vector3d(0, 1, 0);
+        Vector3d right = new Vector3d(up).cross(n).normalize();
+        return new Basis(origin, right, up, n);
+    }
     public Vector3d right() { return new Vector3d(right); }
     public Vector3d up() { return new Vector3d(up); }
     public Vector3d normal() { return new Vector3d(normal); }
