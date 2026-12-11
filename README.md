@@ -2,13 +2,14 @@
 
 服务端 IMGUI 风格 UI 库：`TextDisplay` 渲染 + 资源包字形图片（PNG/GIF），玩家私有可见。
 
-- `core/`：纯 Java（只依赖 JOML）——屏幕基、射线命中、布局、绘制指令、IMGUI 门面
-- `paper/`：Paper 适配——实体池、会话/锚点、资源包生成、YAML 菜单、命令
+- `src/main/java/io/fluxmenu/core/`：纯 Java（只依赖 JOML）——屏幕基、射线命中、布局、绘制指令、IMGUI 门面
+- `src/main/java/io/fluxmenu/paper/`：Paper 适配——实体池、会话/锚点、资源包生成、YAML 菜单、命令
+- 单模块构建；`checkCorePurity` 任务保证 `core` 包不出现 `org.bukkit`
 
 ## 构建
 
 ```bash
-gradle build          # 产物 paper/build/libs/FluxMenu-<version>.jar
+gradle build          # 产物 build/libs/FluxMenu-<version>.jar
 ```
 
 要求 JDK 21+、Gradle 9.x；编译目标 Java 21。

@@ -1,6 +1,0 @@
-dependencies {
-    // 由服务端在运行时提供，不打进 jar
-    compileOnly 'org.joml:joml:1.10.8'
-}
-
-jar { archiveBaseName = 'FluxMenu-core' }
