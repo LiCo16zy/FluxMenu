@@ -41,6 +41,8 @@ public final class Session {
 
     public Basis basis() { return basis; }
 
+    public String pointerInfo() { return ui.pointerInfo(); }
+
     public void attachMarker() {
         marker = anchor.getWorld().spawn(anchor, Marker.class);
         marker.setPersistent(false);

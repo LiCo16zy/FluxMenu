@@ -235,6 +235,7 @@ public final class FluxMenuPlugin extends JavaPlugin implements Listener {
                 var b = s.basis();
                 player.sendMessage(String.format("§7origin=%.2f,%.2f,%.2f normal=%.2f,%.2f,%.2f",
                         b.origin().x, b.origin().y, b.origin().z, b.normal().x, b.normal().y, b.normal().z));
+                player.sendMessage("§7指针: " + s.pointerInfo());
             }
             case "pack" -> {
                 PackBuilder.Result p = pack;

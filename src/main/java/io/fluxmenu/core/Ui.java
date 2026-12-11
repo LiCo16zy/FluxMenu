@@ -79,6 +79,11 @@ public final class Ui {
         this.clicked = clicked;
     }
 
+    /** 上一帧的指针与悬停（调试用）。 */
+    public String pointerInfo() {
+        return String.format(java.util.Locale.ROOT, "%.2f,%.2f hover=%s", pointerX, pointerY, hovered);
+    }
+
     public void pushMatrix() { scopes.push(new Scope(new Matrix4d(top().matrix), top().z)); }
 
     public void popMatrix() { if (scopes.size() > 1) scopes.pop(); }
